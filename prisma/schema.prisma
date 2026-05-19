@@ -1,0 +1,245 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  STUDENT
+  PARENT
+  TEACHER
+  SCHOOL_ADMIN
+  SUPER_ADMIN
+}
+
+model User {
+  id               String            @id @default(uuid())
+  name             String
+  email            String            @unique
+  password         String
+  role             Role              @default(STUDENT)
+  avatar           String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  
+  // Relations
+  studentProfile   StudentProfile?
+  parentProfile    ParentProfile?
+  teacherProfile   TeacherProfile?
+  conversations    Conversation[]
+  studyPlans       StudyPlan[]
+  quizAttempts     QuizAttempt[]
+  progress         Progress[]
+  notes            Note[]
+  careerProfile    CareerProfile?
+  parentReports    ParentReport[]    @relation("ParentReports")
+  studentReports   ParentReport[]    @relation("StudentReports")
+  subscription     Subscription?
+}
+
+model StudentProfile {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grade          String
+  board          String
+  targetExam     String
+  learningStyle  String
+  weakSubjects   String         // Comma separated
+  strongSubjects String         // Comma separated
+  goals          String
+  
+  parentId       String?
+  parent         ParentProfile? @relation(fields: [parentId], references: [id], onDelete: SetNull)
+}
+
+model ParentProfile {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Relations
+  students       StudentProfile[]
+}
+
+model TeacherProfile {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects       String         // Comma separated
+  
+  schoolId       String?
+  school         School?        @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+}
+
+model School {
+  id               String           @id @default(uuid())
+  name             String
+  location         String
+  subscriptionPlan String
+  
+  // Relations
+  teachers         TeacherProfile[]
+}
+
+model Subject {
+  id             String         @id @default(uuid())
+  name           String
+  grade          String
+  
+  // Relations
+  chapters       Chapter[]
+  quizzes        Quiz[]
+  progress       Progress[]
+}
+
+model Chapter {
+  id             String         @id @default(uuid())
+  subjectId      String
+  subject        Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  title          String
+  description    String
+  
+  // Relations
+  lessons        Lesson[]
+  quizzes        Quiz[]
+  progress       Progress[]
+}
+
+model Lesson {
+  id             String         @id @default(uuid())
+  chapterId      String
+  chapter        Chapter        @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  title          String
+  content        String         @db.Text
+  difficulty     String         // e.g. Easy, Medium, Hard
+  estimatedTime  Int            // in minutes
+}
+
+model Conversation {
+  id             String         @id @default(uuid())
+  studentId      String
+  student        User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  agentType      String         // "TUTOR", "CAREER", "NOTES", etc.
+  title          String
+  createdAt      DateTime       @default(now())
+  
+  // Relations
+  messages       Message[]
+}
+
+model Message {
+  id             String         @id @default(uuid())
+  conversationId String
+  conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String         // "user" or "assistant"
+  content        String         @db.Text
+  createdAt      DateTime       @default(now())
+}
+
+model StudyPlan {
+  id             String         @id @default(uuid())
+  studentId      String
+  student        User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title          String
+  dailyTasks     String         @db.Text // JSON string
+  startDate      DateTime
+  endDate        DateTime
+  status         String         // "active", "completed", "pending"
+}
+
+model Quiz {
+  id             String         @id @default(uuid())
+  subjectId      String
+  subject        Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  chapterId      String
+  chapter        Chapter        @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  title          String
+  difficulty     String         // e.g. Easy, Medium, Hard
+  
+  // Relations
+  questions      Question[]
+  quizAttempts   QuizAttempt[]
+}
+
+model Question {
+  id             String         @id @default(uuid())
+  quizId         String
+  quiz           Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  question       String         @db.Text
+  options        String         @db.Text // JSON string array
+  answer         String
+  explanation    String         @db.Text
+}
+
+model QuizAttempt {
+  id             String         @id @default(uuid())
+  quizId         String
+  quiz           Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  score          Float
+  accuracy       Float
+  timeTaken      Int            // in seconds
+  createdAt      DateTime       @default(now())
+}
+
+model Progress {
+  id             String         @id @default(uuid())
+  studentId      String
+  student        User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId      String
+  subject        Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  chapterId      String
+  chapter        Chapter        @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  masteryScore   Float          // 0 to 100
+  weaknessScore  Float          // 0 to 100
+  lastStudied    DateTime       @default(now())
+}
+
+model Note {
+  id             String         @id @default(uuid())
+  studentId      String
+  student        User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title          String
+  content        String         @db.Text
+  sourceType     String         // "text", "pdf", "youtube", "audio"
+  fileUrl        String?
+  createdAt      DateTime       @default(now())
+}
+
+model CareerProfile {
+  id               String       @id @default(uuid())
+  studentId        String       @unique
+  student          User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  interests        String
+  skills           String
+  suggestedCareers String       @db.Text // JSON string
+  roadmap          String       @db.Text // JSON string
+  createdAt        DateTime     @default(now())
+}
+
+model ParentReport {
+  id             String         @id @default(uuid())
+  parentId       String
+  parent         User           @relation("ParentReports", fields: [parentId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User           @relation("StudentReports", fields: [studentId], references: [id], onDelete: Cascade)
+  summary        String         @db.Text
+  weakAreas      String         // Comma separated
+  improvements   String         @db.Text
+  generatedAt    DateTime       @default(now())
+}
+
+model Subscription {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan           String         // "Free", "Student Pro", "Exam Pro", "School Plan", "Enterprise"
+  status         String         // "active", "canceled", "expired"
+  startedAt      DateTime       @default(now())
+  expiresAt      DateTime
+}
